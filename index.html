@@ -107,21 +107,15 @@ body{text-align:center}
   }
 
   // GitHub Pages serves Git LFS files as a tiny text "pointer" instead of the real file,
-  // which makes Unity hang forever on a black screen. Detect that and say so.
+  // which makes Unity fail. Detect that from the headers alone (HEAD request, no body, and
+  // cache:'no-store' so it can never leave anything in the browser cache for Unity to pick up).
   function checkDataFileIsReal(){
-    return fetch("Build/build.data",{headers:{Range:"bytes=0-63"}}).then(function(res){
-      var h=function(n){ return res.headers.get(n); };
-      var total=(h('content-range')||'').split('/')[1]||h('content-length');
-      log('build.data: HTTP '+res.status+', size '+total+' (expected 188541987 for the current build)');
+    return fetch("Build/build.data",{method:"HEAD",cache:"no-store"}).then(function(res){
+      var h=function(n){ return res.headers.get(n); }, len=Number(h('content-length'));
+      log('build.data: HTTP '+res.status+', size '+h('content-length')+' (expected 188541987 for the current build)');
       log('encoding: '+(h('content-encoding')||'none')+', type: '+h('content-type'));
-      var reader=res.body.getReader();
-      return reader.read().then(function(chunk){
-        reader.cancel();
-        var head=new TextDecoder().decode(chunk.value||new Uint8Array());
-        if(head.indexOf("version https://git-lfs")===0) throw new Error("LFS_POINTER");
-        log('file header: '+(head.indexOf('UnityWebData1.0')===0?'OK (UnityWebData1.0)':'UNEXPECTED: '+JSON.stringify(head.slice(0,24))));
-      });
-    });
+      if(len>0&&len<1024) throw new Error("LFS_POINTER");
+    },function(e){ log('header check skipped: '+e.message); });
   }
 
   window.addEventListener('error',function(e){ log('page error: '+e.message); if(!finished&&!failed&&startedAt) fail("Couldn't load the game","Error while starting:<br><code>"+String(e.message).replace(/</g,"&lt;")+"</code>"); });
@@ -129,7 +123,7 @@ body{text-align:center}
 
   checkDataFileIsReal().then(function(){
     return createUnityInstance(canvas,{
-      dataUrl: "Build/build.data",
+      dataUrl: "Build/build.data?v=2",
       frameworkUrl: "Build/build.framework.js",
       codeUrl: "Build/build.wasm",
       streamingAssetsUrl: "StreamingAssets",
