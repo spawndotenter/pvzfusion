@@ -12,7 +12,7 @@ body{text-align:center}
 /* Loading screen (same system as the I.RULE webport) */
 #ld{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:10;transition:opacity .35s;font-family:"Trebuchet MS",Verdana,sans-serif;font-weight:900;color:#fff533;text-transform:uppercase;user-select:none}
 #ld.out{opacity:0;pointer-events:none}
-#ldimg{height:min(16vmin,120px);image-rendering:pixelated}
+#ldimg{height:min(16vmin,120px);image-rendering:pixelated;cursor:pointer;-webkit-tap-highlight-color:transparent}
 #ldbar{width:min(30vmin,220px);height:max(.9vmin,5px);background:#1c1c1c;margin-top:min(3vmin,22px);border-radius:2px;overflow:hidden}
 #ldfill{height:100%;width:0;background:#fff533}
 #ldpct{margin-top:min(2.4vmin,18px);font-size:min(3.2vmin,24px);text-shadow:2px 2px 0 #000}
@@ -49,9 +49,10 @@ body{text-align:center}
       ld=document.getElementById('ld'), txt=document.getElementById('ldtxt'),
       note=document.getElementById('ldnote');
 
-  // On-screen log for devices without a console (shown after 20s of starting, or with ?debug in the URL)
-  var dbg=document.getElementById('lddbg'), lines=[], showDbg=/[?&]debug/.test(location.search);
-  function log(m){ console.log('[loader] '+m); lines.push(m); if(lines.length>10) lines.shift(); dbg.textContent=lines.join('\n'); if(showDbg) dbg.style.display='block'; }
+  // On-screen log for devices without a console: click/tap the cone to open or close it
+  var dbg=document.getElementById('lddbg'), lines=[];
+  function log(m){ console.log('[loader] '+m); lines.push(m); if(lines.length>14) lines.shift(); dbg.textContent=lines.join('\n'); }
+  document.getElementById('ldimg').addEventListener('click',function(){ dbg.style.display=(dbg.style.display==='block')?'none':'block'; });
   log('device memory: '+(navigator.deviceMemory?navigator.deviceMemory+' GB (approx)':'unknown')+', cores: '+(navigator.hardwareConcurrency||'?'));
 
   function set(){
@@ -90,7 +91,6 @@ body{text-align:center}
     if(target>=90){
       if(!startedAt){ startedAt=Date.now(); txt.textContent='Starting game...'; log('download done, starting game'); }
       target=Math.min(99,target+(99-target)*.01);
-      if(Date.now()-startedAt>20000){ showDbg=true; dbg.style.display='block'; }
       if(Date.now()-startedAt>60000){
         note.style.display='block';
         note.textContent='Still starting... If this never finishes your browser may be out of memory. Try desktop Chrome/Edge and close other tabs.';
@@ -110,11 +110,16 @@ body{text-align:center}
   // which makes Unity hang forever on a black screen. Detect that and say so.
   function checkDataFileIsReal(){
     return fetch("Build/build.data",{headers:{Range:"bytes=0-63"}}).then(function(res){
+      var h=function(n){ return res.headers.get(n); };
+      var total=(h('content-range')||'').split('/')[1]||h('content-length');
+      log('build.data: HTTP '+res.status+', size '+total+' (expected 188541987 for the current build)');
+      log('encoding: '+(h('content-encoding')||'none')+', type: '+h('content-type'));
       var reader=res.body.getReader();
       return reader.read().then(function(chunk){
         reader.cancel();
         var head=new TextDecoder().decode(chunk.value||new Uint8Array());
         if(head.indexOf("version https://git-lfs")===0) throw new Error("LFS_POINTER");
+        log('file header: '+(head.indexOf('UnityWebData1.0')===0?'OK (UnityWebData1.0)':'UNEXPECTED: '+JSON.stringify(head.slice(0,24))));
       });
     });
   }
